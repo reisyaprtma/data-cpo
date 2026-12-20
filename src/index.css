@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F0F2F5;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #E6E8EE;
+  --bg-hover: #DCE0E8;
+  --text-primary: #1A1A1A;
+  --text-secondary: #4A4A4A;
+  --text-muted: #666E7A;
+  --accent: #0066FF;
+  --accent-hover: #0052CC;
+  --accent-soft: #E5F0FF;
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+  --warning: #B45309;
+  --warning-soft: #FEF3C7;
+  --danger: #B91C1C;
+  --danger-soft: #FEE2E2;
+}
+
+.dark {
+  --bg-canvas: #121215;
+  --bg-surface: #1B1B20;
+  --bg-subtle: #26262E;
+  --bg-hover: #30303A;
+  --text-primary: #F4F4F6;
+  --text-secondary: #B8B8C4;
+  --text-muted: #8E8E9E;
+  --accent: #2B7FFF;
+  --accent-hover: #1A6BE8;
+  --accent-soft: #172742;
+  --success: #22C55E;
+  --success-soft: #142B1E;
+  --warning: #F59E0B;
+  --warning-soft: #2E2312;
+  --danger: #EF4444;
+  --danger-soft: #31171A;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+    Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button:not(:disabled),
+a[href],
+select:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard-only focus indicator (no resting outline) */
+.flat-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Print styles */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background-color: #FFFFFF !important;
+    color: #1A1A1A !important;
+  }
+
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+    font-size: 11px !important;
+  }
+
+  th,
+  td {
+    border: 1px solid #CBD5E1 !important;
+    padding: 6px 8px !important;
+  }
+}
