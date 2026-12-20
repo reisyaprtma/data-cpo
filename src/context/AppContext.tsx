@@ -180,7 +180,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return { ok: true, data: json as T };
       } catch {
-        return { ok: false, error: 'Tidak dapat terhubung ke server database.' };
+        return { ok: false, error: 'Koneksi gagal. Periksa jaringan lalu coba lagi.' };
       }
     },
     []

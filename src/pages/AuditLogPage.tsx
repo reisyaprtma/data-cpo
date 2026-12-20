@@ -31,7 +31,7 @@ export const AuditLogPage: React.FC = () => {
     setSyncing(true);
     await refreshData();
     setSyncing(false);
-    addToast('Data berhasil disinkronkan dari Neon Database.', 'info');
+    addToast('Data terbaru telah dimuat.', 'info');
   };
 
   const actionTone = (act: AuditAction) => {
@@ -48,10 +48,10 @@ export const AuditLogPage: React.FC = () => {
           <div>
             <h2 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[var(--accent)]" />
-              Cadangan Data & Sinkronisasi Neon PostgreSQL
+              Cadangan Data
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              Seluruh data tersimpan otomatis di Neon PostgreSQL. Unduh salinan JSON kapan saja untuk arsip lokal.
+              Unduh salinan data operasional untuk arsip kantor.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -62,14 +62,14 @@ export const AuditLogPage: React.FC = () => {
               onClick={handleRefresh}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              Sinkronkan Data
+              Muat Ulang
             </Button>
             <Button
               size="sm"
               onClick={() => exportJsonBackup(`data-cpo-backup-${todayISO()}.json`, data)}
             >
               <Download className="w-3.5 h-3.5" />
-              Unduh Backup JSON
+              Unduh Cadangan
             </Button>
           </div>
         </div>

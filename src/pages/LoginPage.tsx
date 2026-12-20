@@ -84,35 +84,14 @@ export const LoginPage: React.FC = () => {
 
           <div className="mt-14 max-w-lg">
             <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-tight">
-              Kendali pencairan slip, BBM, dan perbengkelan armada CPO dalam satu sistem.
+              Pencatatan slip angkutan, BBM, dan perbengkelan armada CPO.
             </h1>
-            <p className="mt-4 text-sm text-[#A1A1AA] leading-relaxed">
-              Terhubung langsung ke database Neon PostgreSQL dengan pemisahan hak akses
-              Master Admin, Admin, dan Supervisor.
-            </p>
           </div>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs">
-          <div>
-            <div className="font-mono-num text-sm font-bold text-white">01 / Master Admin</div>
-            <p className="text-[#A1A1AA] mt-1">
-              Membuat dan mengatur akun Admin serta Supervisor.
-            </p>
-          </div>
-          <div>
-            <div className="font-mono-num text-sm font-bold text-white">02 / Admin</div>
-            <p className="text-[#A1A1AA] mt-1">
-              Input data master, pencairan slip, BBM, dan bengkel.
-            </p>
-          </div>
-          <div>
-            <div className="font-mono-num text-sm font-bold text-white">03 / Supervisor</div>
-            <p className="text-[#A1A1AA] mt-1">
-              Menerima laporan, ekspor data, dan approval slip.
-            </p>
-          </div>
-        </div>
+        <p className="mt-12 text-xs text-[#A1A1AA]">
+          Gunakan akun yang diberikan Master Admin untuk masuk.
+        </p>
       </div>
 
       {/* Right Split */}
@@ -156,13 +135,13 @@ export const LoginPage: React.FC = () => {
 
             <Button type="submit" size="lg" className="w-full" disabled={submitting}>
               <Lock className="w-4 h-4" />
-              {submitting ? 'Memproses...' : 'Masuk Sekarang'}
+              {submitting ? 'Memproses...' : 'Masuk'}
             </Button>
           </form>
 
           <div className="space-y-2">
             <div className="text-xs font-medium text-[var(--text-muted)]">
-              Akun Awal Berdasarkan Peran
+              Akun Awal
             </div>
             <div className="space-y-2">
               {INITIAL_ROLE_ACCOUNTS.map((u) => (

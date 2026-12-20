@@ -85,7 +85,7 @@ export const UsersPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-sm text-[var(--text-secondary)]">
-          Kelola akun Admin, Supervisor, dan Master Admin yang memiliki akses ke sistem.
+          Kelola akun pengguna yang dapat masuk ke sistem.
         </p>
         <Button size="sm" onClick={openCreate}>
           <Plus className="w-4 h-4" />
@@ -180,7 +180,6 @@ export const UsersPage: React.FC = () => {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={form.id ? 'Ubah Akun Pengguna' : 'Buat Akun Pengguna Baru'}
-        subtitle="Master Admin mengatur akun Admin (input data) dan Supervisor (laporan & approval)."
         maxWidth="md"
       >
         <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -202,7 +201,7 @@ export const UsersPage: React.FC = () => {
           />
           <div className="grid grid-cols-2 gap-3">
             <Select
-              label="Peran (Role)"
+              label="Peran"
               value={form.role}
               onChange={(e) => setForm({ ...form, role: e.target.value as UserRole })}
             >

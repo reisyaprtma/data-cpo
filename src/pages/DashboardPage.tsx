@@ -130,7 +130,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {/* Period Selector */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-sm text-[var(--text-secondary)]">
-          Ringkasan arus kas, kewajiban PPh 23, dan biaya operasional armada CPO.
+          Ringkasan volume angkut, pencairan slip, PPh 23, dan biaya operasional.
         </p>
         <div className="flex items-center gap-2">
           <label

@@ -282,7 +282,7 @@ export const SlipPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <p className="text-sm text-[var(--text-secondary)]">
-            Alur: Unit Naik, Tanggal Pencairan Slip, Tujuan PKS. Kalkulasi PPh Pasal 23 otomatis.
+            Catat pencairan slip angkutan CPO beserta potongan dan PPh Pasal 23.
           </p>
         </div>
 
