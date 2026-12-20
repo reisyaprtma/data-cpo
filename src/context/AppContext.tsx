@@ -123,6 +123,10 @@ interface AppContextValue {
     status: WorkshopLog['status'],
     tglSelesai?: string
   ) => Promise<void>;
+  bulkImport: (
+    entity: string,
+    rows: Array<Record<string, string>>
+  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -522,6 +526,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [apiFetch, refreshData, addToast]
   );
 
+  const bulkImport = useCallback(
+    async (entity: string, rows: Array<Record<string, string>>) => {
+      const res = await apiFetch<{ imported: number; skipped: number }>(
+        `/import/${entity}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ rows }),
+        }
+      );
+      if (!res.ok || !res.data) {
+        return { ok: false, error: res.error || 'Gagal mengimpor data.' };
+      }
+      await refreshData();
+      addToast(
+        `${res.data.imported} baris berhasil diimpor${
+          res.data.skipped > 0 ? ` (${res.data.skipped} dilewati)` : ''
+        }.`
+      );
+      return { ok: true };
+    },
+    [apiFetch, refreshData, addToast]
+  );
+
   return (
     <AppContext.Provider
       value={{
@@ -555,6 +582,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveWorkshop,
         deleteWorkshop,
         updateWorkshopStatus,
+        bulkImport,
       }}
     >
       {children}

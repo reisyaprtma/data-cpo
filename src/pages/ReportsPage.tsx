@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Printer, Download, FileSpreadsheet, Fuel, Wrench } from 'lucide-react';
+import { Printer, Download, FileSpreadsheet, Fuel, Wrench, Layers } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   calcDowntimeDays,
@@ -15,12 +15,12 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Input';
 
-type ReportType = 'slip' | 'bbm' | 'service';
+type ReportType = 'combined' | 'slip' | 'bbm' | 'service';
 
 export const ReportsPage: React.FC = () => {
   const { data, currentUser } = useApp();
 
-  const [reportType, setReportType] = useState<ReportType>('slip');
+  const [reportType, setReportType] = useState<ReportType>('combined');
   const [selectedUnitId, setSelectedUnitId] = useState<string>(
     data.units[0]?.id || ''
   );
@@ -97,6 +97,18 @@ export const ReportsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-1 bg-[var(--bg-subtle)] p-1">
           <button
             type="button"
+            onClick={() => setReportType('combined')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold ${
+              reportType === 'combined'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Laporan Terpadu (Slip + Bengkel)
+          </button>
+          <button
+            type="button"
             onClick={() => setReportType('slip')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold ${
               reportType === 'slip'
@@ -145,7 +157,7 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
-      {reportType === 'service' && (
+      {(reportType === 'service' || reportType === 'combined') && (
         <div className="max-w-xs no-print">
           <Select
             label="Pilih Unit (No. Polisi)"
@@ -169,11 +181,13 @@ export const ReportsPage: React.FC = () => {
               CPO OPS: Laporan Operasional Resmi
             </div>
             <h2 className="text-lg font-bold text-[var(--text-primary)] mt-0.5">
-              {reportType === 'slip'
-                ? 'Laporan Rekap Pencairan Slip & Rincian PPh Pasal 23'
-                : reportType === 'bbm'
-                  ? 'Laporan Rekap Biaya BBM per Unit Armada'
-                  : `Kartu Riwayat Servis Unit ${selectedUnit?.nopol || ''}`}
+              {reportType === 'combined'
+                ? `Laporan Operasional Terpadu: Pencairan Slip & Perbengkelan (${selectedUnit?.nopol || 'Semua Unit'})`
+                : reportType === 'slip'
+                  ? 'Laporan Rekap Pencairan Slip & Rincian PPh Pasal 23'
+                  : reportType === 'bbm'
+                    ? 'Laporan Rekap Biaya BBM per Unit Armada'
+                    : `Kartu Riwayat Servis Unit ${selectedUnit?.nopol || ''}`}
             </h2>
           </div>
           <div className="text-right text-xs text-[var(--text-muted)] font-mono-num">
@@ -182,8 +196,14 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {reportType === 'slip' && (
-          <div className="overflow-x-auto">
+        {(reportType === 'slip' || reportType === 'combined') && (
+          <div className="space-y-2">
+            {reportType === 'combined' && (
+              <h3 className="text-xs font-bold text-[var(--text-primary)]">
+                1. Pencairan Slip & PPh Pasal 23
+              </h3>
+            )}
+            <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
@@ -247,6 +267,7 @@ export const ReportsPage: React.FC = () => {
               </tfoot>
             </table>
           </div>
+          </div>
         )}
 
         {reportType === 'bbm' && (
@@ -295,8 +316,13 @@ export const ReportsPage: React.FC = () => {
           </div>
         )}
 
-        {reportType === 'service' && (
+        {(reportType === 'service' || reportType === 'combined') && (
           <div className="space-y-4">
+            {reportType === 'combined' && (
+              <h3 className="text-xs font-bold text-[var(--text-primary)] pt-2">
+                2. Laporan Perbengkelan ({selectedUnit?.nopol || '-'})
+              </h3>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs p-4 bg-[var(--bg-canvas)]">
               <div>
                 <div className="text-[var(--text-muted)]">No. Polisi</div>

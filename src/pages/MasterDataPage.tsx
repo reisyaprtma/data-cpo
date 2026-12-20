@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, Truck, Users, MapPin, Package } from 'lucide-react';
+import { Plus, Pencil, Trash2, Truck, Users, MapPin, Package, Upload, Download } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Personnel, RouteTariff, Sparepart, Unit } from '../types';
 import { formatNumber, formatRupiah } from '../utils/format';
@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
+import { ImportModal } from '../components/ui/ImportModal';
+import { downloadExcelTemplate } from '../utils/excel';
 
 type MasterTab = 'units' | 'personnel' | 'routes' | 'spareparts';
 
@@ -23,10 +25,12 @@ export const MasterDataPage: React.FC = () => {
     deleteRoute,
     saveSparepart,
     deleteSparepart,
+    bulkImport,
   } = useApp();
 
   const canEdit = can('crud_master');
   const [tab, setTab] = useState<MasterTab>('units');
+  const [importOpen, setImportOpen] = useState(false);
 
   const [unitModal, setUnitModal] = useState(false);
   const [unitError, setUnitError] = useState('');
@@ -163,46 +167,64 @@ export const MasterDataPage: React.FC = () => {
         </div>
 
         {canEdit && (
-          <Button
-            size="sm"
-            onClick={() => {
-              if (tab === 'units') {
-                setUnitError('');
-                setUnitForm({
-                  id: undefined,
-                  nopol: '',
-                  jenisTangki: 'Tangki CPO 20T',
-                  kapasitasKg: '20000',
-                  status: 'Aktif',
-                });
-                setUnitModal(true);
-              } else if (tab === 'personnel') {
-                setPrsForm({
-                  id: undefined,
-                  nama: '',
-                  peran: 'Driver',
-                  kontak: '',
-                  status: 'Aktif',
-                });
-                setPrsModal(true);
-              } else if (tab === 'routes') {
-                setRtForm({ id: undefined, namaTujuan: '', lokasi: '', tarifPerKg: '330' });
-                setRtModal(true);
-              } else {
-                setSpForm({
-                  id: undefined,
-                  namaBarang: '',
-                  satuan: 'Pcs',
-                  hargaStandar: '0',
-                  stok: '0',
-                });
-                setSpModal(true);
-              }
-            }}
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Data
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => downloadExcelTemplate(tab)}
+            >
+              <Download className="w-3.5 h-3.5" />
+              Template Excel
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Impor Excel / CSV
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                if (tab === 'units') {
+                  setUnitError('');
+                  setUnitForm({
+                    id: undefined,
+                    nopol: '',
+                    jenisTangki: 'Tangki CPO 20T',
+                    kapasitasKg: '20000',
+                    status: 'Aktif',
+                  });
+                  setUnitModal(true);
+                } else if (tab === 'personnel') {
+                  setPrsForm({
+                    id: undefined,
+                    nama: '',
+                    peran: 'Driver',
+                    kontak: '',
+                    status: 'Aktif',
+                  });
+                  setPrsModal(true);
+                } else if (tab === 'routes') {
+                  setRtForm({ id: undefined, namaTujuan: '', lokasi: '', tarifPerKg: '330' });
+                  setRtModal(true);
+                } else {
+                  setSpForm({
+                    id: undefined,
+                    namaBarang: '',
+                    satuan: 'Pcs',
+                    hargaStandar: '0',
+                    stok: '0',
+                  });
+                  setSpModal(true);
+                }
+              }}
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Data
+            </Button>
+          </div>
         )}
       </div>
 
@@ -679,6 +701,22 @@ export const MasterDataPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity={tab}
+        title={`Impor Master ${
+          tab === 'units'
+            ? 'Armada'
+            : tab === 'personnel'
+              ? 'Driver & Mekanik'
+              : tab === 'routes'
+                ? 'Tujuan & Tarif'
+                : 'Sparepart'
+        } (Excel / CSV)`}
+        onImport={(rows) => bulkImport(tab, rows)}
+      />
     </div>
   );
 };

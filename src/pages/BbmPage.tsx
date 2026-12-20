@@ -7,6 +7,7 @@ import {
   Trash2,
   AlertTriangle,
   Fuel,
+  Upload,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BbmLog, FuelType } from '../types';
@@ -23,6 +24,8 @@ import { Badge } from '../components/ui/Badge';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ImportModal } from '../components/ui/ImportModal';
+import { downloadExcelTemplate } from '../utils/excel';
 
 interface BbmFormState {
   id?: string;
@@ -45,12 +48,14 @@ const FUEL_PRICES: Record<FuelType, number> = {
 };
 
 export const BbmPage: React.FC = () => {
-  const { data, can, saveBbm, deleteBbm } = useApp();
+  const { data, can, saveBbm, deleteBbm, bulkImport } = useApp();
 
   const [tab, setTab] = useState<'logs' | 'recap'>('logs');
   const [unitFilter, setUnitFilter] = useState('ALL');
   const [periodFilter, setPeriodFilter] = useState<'ALL' | 'Harian' | 'Mingguan' | 'Bulanan'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [quickSaving, setQuickSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const drivers = useMemo(
@@ -70,6 +75,43 @@ export const BbmPage: React.FC = () => {
     noNota: '',
     keterangan: '',
   });
+
+  const [quick, setQuick] = useState({
+    tanggal: todayISO(),
+    unitId: data.units[0]?.id || '',
+    driverId: drivers[0]?.id || '',
+    routeId: data.routes[0]?.id || '',
+    retase: '1',
+    jenisBbm: 'Solar Subsidi' as FuelType,
+    liter: '',
+    hargaPerLiter: '6800',
+    noNota: '',
+  });
+
+  const handleQuickSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const liter = Number(quick.liter);
+    const harga = Number(quick.hargaPerLiter);
+    if (!quick.unitId || Number.isNaN(liter) || liter <= 0 || Number.isNaN(harga) || harga <= 0) {
+      return;
+    }
+    setQuickSaving(true);
+    await saveBbm({
+      tanggal: quick.tanggal || todayISO(),
+      unitId: quick.unitId,
+      driverId: quick.driverId || drivers[0]?.id || '',
+      routeId: quick.routeId || '',
+      retase: Math.max(1, Number(quick.retase) || 1),
+      jenisBbm: quick.jenisBbm,
+      liter,
+      hargaPerLiter: harga,
+      totalBiaya: Math.round(liter * harga),
+      noNota: quick.noNota.trim() || '-',
+      keterangan: '',
+    });
+    setQuickSaving(false);
+    setQuick((prev) => ({ ...prev, liter: '', noNota: '' }));
+  };
 
   const fleetAvgLiterPerRet = useMemo(() => {
     const totalLiter = data.bbmLogs.reduce((s, b) => s + b.liter, 0);
@@ -258,6 +300,26 @@ export const BbmPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 no-print">
+          {can('crud_bbm') && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => downloadExcelTemplate('bbm')}
+              >
+                <Download className="w-3.5 h-3.5" />
+                Template Excel
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Impor Excel / CSV
+              </Button>
+            </>
+          )}
           <Button variant="secondary" size="sm" onClick={handleExportCsv}>
             <Download className="w-3.5 h-3.5" />
             Ekspor CSV
@@ -274,6 +336,111 @@ export const BbmPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Fast Desktop Inline Quick Entry */}
+      {can('crud_bbm') && tab === 'logs' && (
+        <Card className="no-print hidden lg:block">
+          <form onSubmit={handleQuickSubmit} className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--text-primary)]">
+                Input Cepat BBM (Tekan Enter untuk simpan)
+              </span>
+              <span className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
+                Total: {formatRupiah(Math.round((Number(quick.liter) || 0) * (Number(quick.hargaPerLiter) || 0)))}
+              </span>
+            </div>
+            <div className="grid grid-cols-12 gap-2 items-end">
+              <div className="col-span-2">
+                <Input
+                  label="Tanggal"
+                  type="date"
+                  value={quick.tanggal}
+                  onChange={(e) => setQuick({ ...quick, tanggal: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="col-span-2">
+                <Select
+                  label="Unit"
+                  value={quick.unitId}
+                  onChange={(e) => setQuick({ ...quick, unitId: e.target.value })}
+                  required
+                >
+                  <option value="">Pilih Unit</option>
+                  {data.units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nopol}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="col-span-2">
+                <Select
+                  label="Driver"
+                  value={quick.driverId}
+                  onChange={(e) => setQuick({ ...quick, driverId: e.target.value })}
+                >
+                  <option value="">Pilih Driver</option>
+                  {drivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.nama}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Ret"
+                  type="number"
+                  min="1"
+                  value={quick.retase}
+                  onChange={(e) => setQuick({ ...quick, retase: e.target.value })}
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Liter"
+                  type="number"
+                  min="1"
+                  step="0.5"
+                  value={quick.liter}
+                  onChange={(e) => setQuick({ ...quick, liter: e.target.value })}
+                  placeholder="160"
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Harga/L"
+                  type="number"
+                  min="1"
+                  value={quick.hargaPerLiter}
+                  onChange={(e) => setQuick({ ...quick, hargaPerLiter: e.target.value })}
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-2">
+                <Input
+                  label="No. Nota"
+                  value={quick.noNota}
+                  onChange={(e) => setQuick({ ...quick, noNota: e.target.value })}
+                  placeholder="SPBU-001"
+                  className="font-mono-num"
+                />
+              </div>
+              <div className="col-span-1">
+                <Button type="submit" size="md" className="w-full" disabled={quickSaving}>
+                  {quickSaving ? '...' : 'Simpan'}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {/* Filters & Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -643,6 +810,14 @@ export const BbmPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="bbm"
+        title="Impor Laporan BBM (Excel / CSV)"
+        onImport={(rows) => bulkImport('bbm', rows)}
+      />
     </div>
   );
 };

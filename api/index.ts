@@ -166,6 +166,10 @@ async function ensureInitialized() {
   `;
 
   await sql`
+    ALTER TABLE slip_disbursements ADD COLUMN IF NOT EXISTS unit_id TEXT
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS bbm_logs (
       id TEXT PRIMARY KEY,
       tanggal TEXT NOT NULL,
@@ -446,6 +450,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           kodeTransaksi: String(s.kode_transaksi),
           tglCair: String(s.tgl_cair),
           routeId: String(s.route_id),
+          unitId: s.unit_id ? String(s.unit_id) : undefined,
           upahOt: Number(s.upah_ot),
           totalUnitNaik: Number(s.total_unit_naik),
           retase: Number(s.retase),
@@ -757,12 +762,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const id = genId('slp');
         await sql`
           INSERT INTO slip_disbursements (
-            id, kode_transaksi, tgl_cair, route_id, upah_ot, total_unit_naik, retase,
+            id, kode_transaksi, tgl_cair, route_id, unit_id, upah_ot, total_unit_naik, retase,
             volume_kg, total_pencairan, potongan_slip, catatan_potongan, pph_23_rate,
             pph_23, total_pembayaran, status_approval, bukti_foto, created_by
           ) VALUES (
             ${id}, ${String(body.kodeTransaksi)}, ${String(body.tglCair)}, ${String(body.routeId)},
-            ${Number(body.upahOt)}, ${Number(body.totalUnitNaik)}, ${Number(body.retase)},
+            ${body.unitId || null}, ${Number(body.upahOt)}, ${Number(body.totalUnitNaik)}, ${Number(body.retase)},
             ${Number(body.volumeKg)}, ${Number(body.totalPencairan)}, ${Number(body.potonganSlip) || 0},
             ${String(body.catatanPotongan || '')}, ${Number(body.pph23Rate) || 2},
             ${Number(body.pph23)}, ${Number(body.totalPembayaran)}, 'Menunggu',
@@ -780,6 +785,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             kode_transaksi = ${String(body.kodeTransaksi)},
             tgl_cair = ${String(body.tglCair)},
             route_id = ${String(body.routeId)},
+            unit_id = ${body.unitId || null},
             upah_ot = ${Number(body.upahOt)},
             total_unit_naik = ${Number(body.totalUnitNaik)},
             retase = ${Number(body.retase)},
@@ -943,6 +949,272 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await logAudit(user, 'Perbengkelan', 'DELETE', `Hapus perbaikan ${target[0]?.kode_servis || id}`);
         return res.status(200).json({ ok: true });
       }
+    }
+
+    // --- Bulk Import (admin only) ---
+    if (parts[0] === 'import' && parts[1] && method === 'POST') {
+      if (!requireRole(user, ['admin'], res)) return;
+      const entity = parts[1];
+      const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, string>>) : [];
+      if (rows.length === 0) {
+        return res.status(400).json({ error: 'Tidak ada baris data untuk diimpor.' });
+      }
+
+      const pick = (row: Record<string, string>, ...keys: string[]) => {
+        for (const k of keys) {
+          const found = Object.keys(row).find(
+            (rk) => rk.toLowerCase().replace(/[^a-z0-9]/g, '') === k.toLowerCase().replace(/[^a-z0-9]/g, '')
+          );
+          if (found && row[found] !== undefined && String(row[found]).trim() !== '') {
+            return String(row[found]).trim();
+          }
+        }
+        return '';
+      };
+
+      const num = (val: string, fallback = 0) => {
+        const cleaned = val.replace(/[^0-9.-]/g, '');
+        const n = Number(cleaned);
+        return Number.isNaN(n) ? fallback : n;
+      };
+
+      let imported = 0;
+      let skipped = 0;
+
+      if (entity === 'units') {
+        for (const r of rows) {
+          const nopol = pick(r, 'No Polisi', 'nopol').toUpperCase().replace(/\s+/g, ' ');
+          if (!nopol) { skipped++; continue; }
+          const dup = await sql`SELECT id FROM units WHERE UPPER(nopol) = ${nopol} LIMIT 1`;
+          if (dup.length > 0) { skipped++; continue; }
+          await sql`
+            INSERT INTO units (id, nopol, jenis_tangki, kapasitas_kg, status)
+            VALUES (${genId('unit')}, ${nopol}, ${pick(r, 'Jenis Tangki', 'jenisTangki') || 'Tangki CPO'}, ${num(pick(r, 'Kapasitas Kg', 'kapasitasKg'), 20000)}, ${pick(r, 'Status', 'status') || 'Aktif'})
+          `;
+          imported++;
+        }
+      } else if (entity === 'personnel') {
+        for (const r of rows) {
+          const nama = pick(r, 'Nama', 'nama');
+          if (!nama) { skipped++; continue; }
+          const peranRaw = pick(r, 'Peran', 'peran').toLowerCase();
+          const peran = peranRaw.includes('mekanik') ? 'Mekanik' : 'Driver';
+          await sql`
+            INSERT INTO personnel (id, nama, peran, kontak, status)
+            VALUES (${genId('prs')}, ${nama}, ${peran}, ${pick(r, 'Kontak', 'kontak')}, ${pick(r, 'Status', 'status') || 'Aktif'})
+          `;
+          imported++;
+        }
+      } else if (entity === 'routes') {
+        for (const r of rows) {
+          const namaTujuan = pick(r, 'Nama Tujuan', 'Tujuan', 'namaTujuan');
+          if (!namaTujuan) { skipped++; continue; }
+          await sql`
+            INSERT INTO routes (id, nama_tujuan, lokasi, tarif_per_kg)
+            VALUES (${genId('rt')}, ${namaTujuan}, ${pick(r, 'Lokasi', 'lokasi') || '-'}, ${num(pick(r, 'Tarif Per Kg', 'tarifPerKg'), 0)})
+          `;
+          imported++;
+        }
+      } else if (entity === 'spareparts') {
+        for (const r of rows) {
+          const namaBarang = pick(r, 'Nama Barang', 'namaBarang');
+          if (!namaBarang) { skipped++; continue; }
+          await sql`
+            INSERT INTO spareparts (id, nama_barang, satuan, harga_standar, stok)
+            VALUES (${genId('sp')}, ${namaBarang}, ${pick(r, 'Satuan', 'satuan') || 'Pcs'}, ${num(pick(r, 'Harga Standar', 'hargaStandar'), 0)}, ${Math.round(num(pick(r, 'Stok', 'stok'), 0))})
+          `;
+          imported++;
+        }
+      } else if (entity === 'slips') {
+        const existingRoutes = await sql`SELECT id, nama_tujuan, tarif_per_kg FROM routes`;
+        const existingUnits = await sql`SELECT id, nopol FROM units`;
+        let seq = (await sql`SELECT id FROM slip_disbursements`).length;
+
+        for (const r of rows) {
+          const tglCair = pick(r, 'Tanggal Cair', 'tglCair') || new Date().toISOString().slice(0, 10);
+          const tujuanName = pick(r, 'Tujuan', 'Nama Tujuan');
+          const volumeKg = num(pick(r, 'Volume Kg', 'Volume', 'volumeKg'), 0);
+          if (!tujuanName || volumeKg <= 0) { skipped++; continue; }
+
+          let route = existingRoutes.find(
+            (rt) => String(rt.nama_tujuan).toLowerCase() === tujuanName.toLowerCase()
+          );
+          const upahInput = num(pick(r, 'Upah OT', 'Upah', 'upahOt'), 0);
+          if (!route) {
+            const newRtId = genId('rt');
+            const lokasi = pick(r, 'Lokasi', 'lokasi') || '-';
+            await sql`
+              INSERT INTO routes (id, nama_tujuan, lokasi, tarif_per_kg)
+              VALUES (${newRtId}, ${tujuanName}, ${lokasi}, ${upahInput || 330})
+            `;
+            route = { id: newRtId, nama_tujuan: tujuanName, tarif_per_kg: upahInput || 330 };
+            existingRoutes.push(route);
+          }
+
+          const nopolRaw = pick(r, 'No Polisi', 'Nopol').toUpperCase().replace(/\s+/g, ' ');
+          let unitId: string | null = null;
+          if (nopolRaw) {
+            let unit = existingUnits.find((u) => String(u.nopol).toUpperCase() === nopolRaw);
+            if (!unit) {
+              const newUnitId = genId('unit');
+              await sql`
+                INSERT INTO units (id, nopol, jenis_tangki, kapasitas_kg, status)
+                VALUES (${newUnitId}, ${nopolRaw}, 'Tangki CPO', 20000, 'Aktif')
+              `;
+              unit = { id: newUnitId, nopol: nopolRaw };
+              existingUnits.push(unit);
+            }
+            unitId = String(unit.id);
+          }
+
+          const upahOt = upahInput > 0 ? upahInput : Number(route.tarif_per_kg) || 0;
+          const totalUnitNaik = Math.max(1, Math.round(num(pick(r, 'Total Unit Naik', 'Unit Naik'), 1)));
+          const retase = Math.max(1, Math.round(num(pick(r, 'Retase'), 1)));
+          const potonganSlip = Math.max(0, num(pick(r, 'Potongan Slip', 'Potongan'), 0));
+          const pph23Rate = Math.max(0, num(pick(r, 'PPh 23 Persen', 'PPh 23'), 2));
+          const totalPencairan = Math.round(volumeKg * upahOt);
+          const pph23 = Math.round((pph23Rate / 100) * totalPencairan);
+          const totalPembayaran = totalPencairan - potonganSlip - pph23;
+          seq++;
+          const ym = tglCair.slice(0, 7).replace('-', '');
+          const kode = `SLP-${ym}-${String(seq).padStart(3, '0')}`;
+
+          await sql`
+            INSERT INTO slip_disbursements (
+              id, kode_transaksi, tgl_cair, route_id, unit_id, upah_ot, total_unit_naik, retase,
+              volume_kg, total_pencairan, potongan_slip, catatan_potongan, pph_23_rate,
+              pph_23, total_pembayaran, status_approval, created_by
+            ) VALUES (
+              ${genId('slp')}, ${kode}, ${tglCair}, ${String(route.id)}, ${unitId},
+              ${upahOt}, ${totalUnitNaik}, ${retase}, ${volumeKg}, ${totalPencairan},
+              ${potonganSlip}, ${pick(r, 'Catatan Potongan', 'Catatan')}, ${pph23Rate},
+              ${pph23}, ${totalPembayaran}, 'Menunggu', ${user.name}
+            )
+          `;
+          imported++;
+        }
+      } else if (entity === 'bbm') {
+        const existingUnits = await sql`SELECT id, nopol FROM units`;
+        const existingPersonnel = await sql`SELECT id, nama, peran FROM personnel`;
+        const existingRoutes = await sql`SELECT id, nama_tujuan FROM routes`;
+
+        for (const r of rows) {
+          const nopolRaw = pick(r, 'No Polisi', 'Nopol').toUpperCase().replace(/\s+/g, ' ');
+          const liter = num(pick(r, 'Liter'), 0);
+          if (!nopolRaw || liter <= 0) { skipped++; continue; }
+
+          let unit = existingUnits.find((u) => String(u.nopol).toUpperCase() === nopolRaw);
+          if (!unit) {
+            const newId = genId('unit');
+            await sql`INSERT INTO units (id, nopol, jenis_tangki, kapasitas_kg, status) VALUES (${newId}, ${nopolRaw}, 'Tangki CPO', 20000, 'Aktif')`;
+            unit = { id: newId, nopol: nopolRaw };
+            existingUnits.push(unit);
+          }
+
+          const driverName = pick(r, 'Driver') || 'Driver';
+          let driver = existingPersonnel.find((p) => String(p.nama).toLowerCase() === driverName.toLowerCase());
+          if (!driver) {
+            const newId = genId('prs');
+            await sql`INSERT INTO personnel (id, nama, peran, kontak, status) VALUES (${newId}, ${driverName}, 'Driver', '', 'Aktif')`;
+            driver = { id: newId, nama: driverName, peran: 'Driver' };
+            existingPersonnel.push(driver);
+          }
+
+          const tujuanName = pick(r, 'Tujuan');
+          const route = existingRoutes.find((rt) => String(rt.nama_tujuan).toLowerCase() === tujuanName.toLowerCase());
+          const harga = num(pick(r, 'Harga Per Liter', 'Harga'), 6800);
+          const totalBiaya = Math.round(liter * harga);
+
+          await sql`
+            INSERT INTO bbm_logs (
+              id, tanggal, unit_id, driver_id, route_id, retase, jenis_bbm,
+              liter, harga_per_liter, total_biaya, no_nota, keterangan
+            ) VALUES (
+              ${genId('bbm')}, ${pick(r, 'Tanggal') || new Date().toISOString().slice(0, 10)},
+              ${String(unit.id)}, ${String(driver.id)}, ${route ? String(route.id) : ''},
+              ${Math.max(1, Math.round(num(pick(r, 'Retase'), 1)))},
+              ${pick(r, 'Jenis BBM') || 'Solar Subsidi'}, ${liter}, ${harga}, ${totalBiaya},
+              ${pick(r, 'No Nota') || '-'}, ${pick(r, 'Keterangan')}
+            )
+          `;
+          imported++;
+        }
+      } else if (entity === 'workshop') {
+        const existingUnits = await sql`SELECT id, nopol FROM units`;
+        const existingPersonnel = await sql`SELECT id, nama, peran FROM personnel`;
+        let seq = (await sql`SELECT id FROM workshop_logs`).length;
+
+        for (const r of rows) {
+          const nopolRaw = pick(r, 'No Polisi', 'Nopol').toUpperCase().replace(/\s+/g, ' ');
+          const perbaikan = pick(r, 'Perbaikan');
+          if (!nopolRaw || !perbaikan) { skipped++; continue; }
+
+          let unit = existingUnits.find((u) => String(u.nopol).toUpperCase() === nopolRaw);
+          if (!unit) {
+            const newId = genId('unit');
+            await sql`INSERT INTO units (id, nopol, jenis_tangki, kapasitas_kg, status) VALUES (${newId}, ${nopolRaw}, 'Tangki CPO', 20000, 'Aktif')`;
+            unit = { id: newId, nopol: nopolRaw };
+            existingUnits.push(unit);
+          }
+
+          const driverName = pick(r, 'Driver');
+          let driverId = '';
+          if (driverName) {
+            let d = existingPersonnel.find((p) => String(p.nama).toLowerCase() === driverName.toLowerCase());
+            if (!d) {
+              const newId = genId('prs');
+              await sql`INSERT INTO personnel (id, nama, peran, kontak, status) VALUES (${newId}, ${driverName}, 'Driver', '', 'Aktif')`;
+              d = { id: newId, nama: driverName, peran: 'Driver' };
+              existingPersonnel.push(d);
+            }
+            driverId = String(d.id);
+          }
+
+          const mechName = pick(r, 'Mekanik');
+          let mechId = '';
+          if (mechName) {
+            let m = existingPersonnel.find((p) => String(p.nama).toLowerCase() === mechName.toLowerCase());
+            if (!m) {
+              const newId = genId('prs');
+              await sql`INSERT INTO personnel (id, nama, peran, kontak, status) VALUES (${newId}, ${mechName}, 'Mekanik', '', 'Aktif')`;
+              m = { id: newId, nama: mechName, peran: 'Mekanik' };
+              existingPersonnel.push(m);
+            }
+            mechId = String(m.id);
+          }
+
+          seq++;
+          const tglMasuk = pick(r, 'Tanggal Masuk', 'Tanggal') || new Date().toISOString().slice(0, 10);
+          const tglSelesai = pick(r, 'Tanggal Selesai') || null;
+          const status = pick(r, 'Status') || (tglSelesai ? 'Selesai' : 'Antre');
+          const ym = tglMasuk.slice(0, 7).replace('-', '');
+          const kodeServis = `SRV-${ym}-${String(seq).padStart(3, '0')}`;
+          const logId = genId('wrk');
+
+          await sql`
+            INSERT INTO workshop_logs (
+              id, kode_servis, tgl_masuk, tgl_selesai, unit_id, driver_id, mechanic_id, perbaikan, status
+            ) VALUES (
+              ${logId}, ${kodeServis}, ${tglMasuk}, ${tglSelesai}, ${String(unit.id)},
+              ${driverId}, ${mechId}, ${perbaikan}, ${status}
+            )
+          `;
+
+          const spName = pick(r, 'Sparepart', 'Barang yg diganti');
+          if (spName) {
+            await sql`
+              INSERT INTO workshop_parts (id, workshop_log_id, sparepart_id, nama_sparepart, qty, harga_satuan)
+              VALUES (${genId('wp')}, ${logId}, NULL, ${spName}, ${Math.max(1, Math.round(num(pick(r, 'Qty'), 1)))}, ${num(pick(r, 'Harga Satuan', 'Harga'), 0)})
+            `;
+          }
+          imported++;
+        }
+      } else {
+        return res.status(400).json({ error: 'Jenis impor tidak dikenali.' });
+      }
+
+      await logAudit(user, `Impor ${entity}`, 'CREATE', `Impor ${imported} baris data dari Excel/CSV`);
+      return res.status(200).json({ imported, skipped });
     }
 
     return res.status(404).json({ error: 'Endpoint tidak ditemukan.' });

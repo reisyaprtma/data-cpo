@@ -78,7 +78,16 @@ Sebelum mencatat transaksi harian, lengkapi data referensi di menu **Master Data
 
 ---
 
-## 5. Data Awal yang Tersedia
+## 5. Input Cepat Desktop & Impor Excel / CSV
+
+Untuk mempercepat pencatatan harian di komputer (desktop):
+- **Input Cepat Baris:** Pada halaman **Pencairan Slip**, **Sistem Minyak / BBM**, dan **Perbengkelan**, tersedia baris input cepat langsung di atas tabel. Admin cukup berpindah kolom menggunakan tombol `Tab` lalu menekan `Enter` untuk menyimpan dan langsung mengisi baris berikutnya.
+- **Impor Excel / CSV & Template Resmi:** Pada halaman **Pencairan Slip**, **Sistem Minyak / BBM**, **Perbengkelan**, dan **Master Data**, klik **Template Excel** untuk mengunduh file `.xlsx` siap pakai, isi datanya di Excel, lalu klik **Impor Excel / CSV** untuk mengunggah dan mempratinjau data sebelum disimpan sekaligus.
+- **Laporan Terpadu:** Di menu **Laporan & Cetak**, tab **Laporan Terpadu (Slip + Bengkel)** menampilkan tabel Pencairan Slip (beserta PPh 23) dan Laporan Perbengkelan per Nomor Polisi dalam satu lembar cetak.
+
+---
+
+## 6. Data Awal yang Tersedia
 
 Sesuai catatan awal operasional, database telah diisi dengan data awal berikut:
 - **Tujuan & Tarif:** `BBNM` (Pelang), tarif `Rp330/kg`.

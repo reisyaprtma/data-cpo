@@ -27,12 +27,15 @@ import { Badge } from '../components/ui/Badge';
 import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ImportModal } from '../components/ui/ImportModal';
+import { downloadExcelTemplate } from '../utils/excel';
 
 interface SlipFormState {
   id?: string;
   kodeTransaksi: string;
   tglCair: string;
   routeId: string;
+  unitId: string;
   upahOt: string;
   totalUnitNaik: string;
   retase: string;
@@ -44,7 +47,7 @@ interface SlipFormState {
 }
 
 export const SlipPage: React.FC = () => {
-  const { data, can, saveSlip, deleteSlip, approveSlip } = useApp();
+  const { data, can, saveSlip, deleteSlip, approveSlip, bulkImport } = useApp();
 
   const [search, setSearch] = useState('');
   const [routeFilter, setRouteFilter] = useState('ALL');
@@ -53,6 +56,8 @@ export const SlipPage: React.FC = () => {
   const [dateTo, setDateTo] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [quickSaving, setQuickSaving] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -68,6 +73,7 @@ export const SlipPage: React.FC = () => {
     kodeTransaksi: makeNextCode(),
     tglCair: todayISO(),
     routeId: defaultRoute?.id || '',
+    unitId: '',
     upahOt: String(defaultRoute?.tarifPerKg || 330),
     totalUnitNaik: '1',
     retase: '1',
@@ -77,6 +83,58 @@ export const SlipPage: React.FC = () => {
     pph23Rate: '2',
   });
 
+  const [quick, setQuick] = useState({
+    tglCair: todayISO(),
+    routeId: defaultRoute?.id || '',
+    unitId: '',
+    upahOt: String(defaultRoute?.tarifPerKg || 330),
+    totalUnitNaik: '1',
+    retase: '1',
+    volumeKg: '',
+    potonganSlip: '0',
+    pph23Rate: '2',
+  });
+
+  const quickCalc = useMemo(
+    () =>
+      calcSlipTotals({
+        volumeKg: Number(quick.volumeKg),
+        upahOt: Number(quick.upahOt),
+        potonganSlip: Number(quick.potonganSlip),
+        pph23Rate: Number(quick.pph23Rate),
+      }),
+    [quick.volumeKg, quick.upahOt, quick.potonganSlip, quick.pph23Rate]
+  );
+
+  const handleQuickSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const vol = Number(quick.volumeKg);
+    const upah = Number(quick.upahOt);
+    if (!quick.routeId || Number.isNaN(vol) || vol <= 0 || Number.isNaN(upah) || upah <= 0) {
+      return;
+    }
+    setQuickSaving(true);
+    await saveSlip({
+      kodeTransaksi: makeNextCode(),
+      tglCair: quick.tglCair || todayISO(),
+      routeId: quick.routeId,
+      unitId: quick.unitId || undefined,
+      upahOt: upah,
+      totalUnitNaik: Math.max(1, Number(quick.totalUnitNaik) || 1),
+      retase: Math.max(1, Number(quick.retase) || 1),
+      volumeKg: vol,
+      totalPencairan: quickCalc.totalPencairan,
+      potonganSlip: Math.max(0, Number(quick.potonganSlip) || 0),
+      catatanPotongan: '',
+      pph23Rate: Math.max(0, Number(quick.pph23Rate) || 2),
+      pph23: quickCalc.pph23,
+      totalPembayaran: quickCalc.totalPembayaran,
+      statusApproval: 'Menunggu',
+    });
+    setQuickSaving(false);
+    setQuick((prev) => ({ ...prev, volumeKg: '', potonganSlip: '0' }));
+  };
+
   const openCreate = () => {
     setErrors({});
     const rt = data.routes[0];
@@ -84,6 +142,7 @@ export const SlipPage: React.FC = () => {
       kodeTransaksi: makeNextCode(),
       tglCair: todayISO(),
       routeId: rt?.id || '',
+      unitId: '',
       upahOt: String(rt?.tarifPerKg || 0),
       totalUnitNaik: '1',
       retase: '1',
@@ -103,6 +162,7 @@ export const SlipPage: React.FC = () => {
       kodeTransaksi: s.kodeTransaksi,
       tglCair: s.tglCair,
       routeId: s.routeId,
+      unitId: s.unitId || '',
       upahOt: String(s.upahOt),
       totalUnitNaik: String(s.totalUnitNaik),
       retase: String(s.retase),
@@ -188,6 +248,7 @@ export const SlipPage: React.FC = () => {
       kodeTransaksi: form.kodeTransaksi.trim() || makeNextCode(),
       tglCair: form.tglCair,
       routeId: form.routeId,
+      unitId: form.unitId || undefined,
       upahOt,
       totalUnitNaik,
       retase,
@@ -287,6 +348,26 @@ export const SlipPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 no-print">
+          {can('crud_slip') && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => downloadExcelTemplate('slips')}
+              >
+                <Download className="w-3.5 h-3.5" />
+                Template Excel
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setImportOpen(true)}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Impor Excel / CSV
+              </Button>
+            </>
+          )}
           <Button variant="secondary" size="sm" onClick={handleExportCsv}>
             <Download className="w-3.5 h-3.5" />
             Ekspor CSV
@@ -298,11 +379,141 @@ export const SlipPage: React.FC = () => {
           {can('crud_slip') && (
             <Button size="sm" onClick={openCreate}>
               <Plus className="w-4 h-4" />
-              Input Slip Baru
+              Form Lengkap
             </Button>
           )}
         </div>
       </div>
+
+      {/* Fast Desktop Inline Quick Entry */}
+      {can('crud_slip') && (
+        <Card className="no-print hidden lg:block">
+          <form onSubmit={handleQuickSubmit} className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--text-primary)]">
+                Input Cepat Baris (Tekan Enter untuk simpan)
+              </span>
+              <span className="font-mono-num text-xs text-[var(--text-secondary)]">
+                Bruto: <strong>{formatRupiah(quickCalc.totalPencairan)}</strong> / PPh 23:{' '}
+                <strong className="text-[var(--warning)]">
+                  -{formatRupiah(quickCalc.pph23)}
+                </strong>{' '}
+                / Bersih:{' '}
+                <strong className="text-[var(--success)]">
+                  {formatRupiah(quickCalc.totalPembayaran)}
+                </strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-12 gap-2 items-end">
+              <div className="col-span-2">
+                <Input
+                  label="Tgl Cair"
+                  type="date"
+                  value={quick.tglCair}
+                  onChange={(e) => setQuick({ ...quick, tglCair: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="col-span-2">
+                <Select
+                  label="Tujuan"
+                  value={quick.routeId}
+                  onChange={(e) => {
+                    const rt = data.routes.find((r) => r.id === e.target.value);
+                    setQuick({
+                      ...quick,
+                      routeId: e.target.value,
+                      upahOt: rt ? String(rt.tarifPerKg) : quick.upahOt,
+                    });
+                  }}
+                  required
+                >
+                  <option value="">Pilih</option>
+                  {data.routes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.namaTujuan} ({r.lokasi})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="col-span-2">
+                <Select
+                  label="Unit (Opsional)"
+                  value={quick.unitId}
+                  onChange={(e) => setQuick({ ...quick, unitId: e.target.value })}
+                >
+                  <option value="">Gabungan</option>
+                  {data.units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nopol}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Upah/OT"
+                  type="number"
+                  min="1"
+                  value={quick.upahOt}
+                  onChange={(e) => setQuick({ ...quick, upahOt: e.target.value })}
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Unit"
+                  type="number"
+                  min="1"
+                  value={quick.totalUnitNaik}
+                  onChange={(e) => setQuick({ ...quick, totalUnitNaik: e.target.value })}
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Ret"
+                  type="number"
+                  min="1"
+                  value={quick.retase}
+                  onChange={(e) => setQuick({ ...quick, retase: e.target.value })}
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Vol (kg)"
+                  type="number"
+                  min="1"
+                  value={quick.volumeKg}
+                  onChange={(e) => setQuick({ ...quick, volumeKg: e.target.value })}
+                  placeholder="300"
+                  className="font-mono-num"
+                  required
+                />
+              </div>
+              <div className="col-span-1">
+                <Input
+                  label="Potongan"
+                  type="number"
+                  min="0"
+                  value={quick.potonganSlip}
+                  onChange={(e) => setQuick({ ...quick, potonganSlip: e.target.value })}
+                  className="font-mono-num"
+                />
+              </div>
+              <div className="col-span-1">
+                <Button type="submit" size="md" className="w-full" disabled={quickSaving}>
+                  {quickSaving ? '...' : 'Simpan'}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {/* Filters */}
       <Card className="no-print">
@@ -440,6 +651,11 @@ export const SlipPage: React.FC = () => {
                         </div>
                         <div className="text-[11px] text-[var(--text-muted)]">
                           {rt?.lokasi || ''}
+                          {s.unitId && (
+                            <span className="font-mono-num ml-1.5 text-[var(--accent)]">
+                              ({data.units.find((u) => u.id === s.unitId)?.nopol || ''})
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono-num whitespace-nowrap">
@@ -562,7 +778,7 @@ export const SlipPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Select
               label="Tujuan (PKS)"
               value={form.routeId}
@@ -577,6 +793,18 @@ export const SlipPage: React.FC = () => {
                 </option>
               ))}
             </Select>
+            <Select
+              label="Unit / No. Polisi (Opsional)"
+              value={form.unitId}
+              onChange={(e) => setForm({ ...form, unitId: e.target.value })}
+            >
+              <option value="">Gabungan / Multi Unit</option>
+              {data.units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nopol}
+                </option>
+              ))}
+            </Select>
             <Input
               label="Upah / OT (Rp/kg)"
               type="number"
@@ -586,7 +814,7 @@ export const SlipPage: React.FC = () => {
               onChange={(e) => setForm({ ...form, upahOt: e.target.value })}
               error={errors.upahOt}
               className="font-mono-num"
-              hint="Otomatis dari master tujuan, dapat disesuaikan"
+              hint="Otomatis dari master tujuan"
               required
             />
           </div>
@@ -751,6 +979,14 @@ export const SlipPage: React.FC = () => {
           />
         )}
       </Modal>
+
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        entity="slips"
+        title="Impor Pencairan Slip (Excel / CSV)"
+        onImport={(rows) => bulkImport('slips', rows)}
+      />
     </div>
   );
 };

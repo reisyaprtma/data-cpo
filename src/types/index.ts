@@ -58,6 +58,7 @@ export interface SlipDisbursement {
   kodeTransaksi: string;
   tglCair: string; // YYYY-MM-DD
   routeId: string;
+  unitId?: string;
   upahOt: number;
   totalUnitNaik: number;
   retase: number;
