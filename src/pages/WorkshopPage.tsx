@@ -56,7 +56,6 @@ export const WorkshopPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [quickSaving, setQuickSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const drivers = useMemo(
@@ -86,46 +85,6 @@ export const WorkshopPage: React.FC = () => {
     status: 'Antre',
     parts: [],
   });
-
-  const [quick, setQuick] = useState({
-    tglMasuk: todayISO(),
-    unitId: data.units[0]?.id || '',
-    driverId: drivers[0]?.id || '',
-    mechanicId: mechanics[0]?.id || '',
-    perbaikan: '',
-    sparepart: '',
-    qty: '1',
-    harga: '0',
-    status: 'Antre' as WorkshopStatus,
-  });
-
-  const handleQuickSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quick.unitId || !quick.perbaikan.trim()) return;
-    setQuickSaving(true);
-    await saveWorkshop({
-      kodeServis: makeNextCode(),
-      tglMasuk: quick.tglMasuk || todayISO(),
-      tglSelesai: quick.status === 'Selesai' ? todayISO() : undefined,
-      unitId: quick.unitId,
-      driverId: quick.driverId || '',
-      mechanicId: quick.mechanicId || '',
-      perbaikan: quick.perbaikan.trim(),
-      status: quick.status,
-      parts: quick.sparepart.trim()
-        ? [
-            {
-              id: generateId('wp'),
-              namaSparepart: quick.sparepart.trim(),
-              qty: Math.max(1, Number(quick.qty) || 1),
-              hargaSatuan: Math.max(0, Number(quick.harga) || 0),
-            },
-          ]
-        : [],
-    });
-    setQuickSaving(false);
-    setQuick((prev) => ({ ...prev, perbaikan: '', sparepart: '', qty: '1', harga: '0' }));
-  };
 
   const openCreate = () => {
     setErrors({});
@@ -358,85 +317,6 @@ export const WorkshopPage: React.FC = () => {
           )}
         </div>
       </div>
-
-      {/* Fast Desktop Inline Quick Entry */}
-      {can('crud_workshop') && tab === 'logs' && (
-        <Card className="no-print hidden lg:block">
-          <form onSubmit={handleQuickSubmit} className="space-y-3">
-            <div className="text-xs font-bold text-[var(--text-primary)]">
-              Input Cepat Perbengkelan (Tekan Enter untuk simpan)
-            </div>
-            <div className="grid grid-cols-12 gap-2 items-end">
-              <div className="col-span-2">
-                <Input
-                  label="Tgl Masuk"
-                  type="date"
-                  value={quick.tglMasuk}
-                  onChange={(e) => setQuick({ ...quick, tglMasuk: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="col-span-2">
-                <Select
-                  label="Unit (Nopol)"
-                  value={quick.unitId}
-                  onChange={(e) => setQuick({ ...quick, unitId: e.target.value })}
-                  required
-                >
-                  <option value="">Pilih Unit</option>
-                  {data.units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.nopol}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="col-span-3">
-                <Input
-                  label="Perbaikan"
-                  value={quick.perbaikan}
-                  onChange={(e) => setQuick({ ...quick, perbaikan: e.target.value })}
-                  placeholder="Deskripsi perbaikan..."
-                  required
-                />
-              </div>
-              <div className="col-span-2">
-                <Input
-                  label="Sparepart (Opsional)"
-                  value={quick.sparepart}
-                  onChange={(e) => setQuick({ ...quick, sparepart: e.target.value })}
-                  placeholder="Nama barang"
-                />
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Qty"
-                  type="number"
-                  min="1"
-                  value={quick.qty}
-                  onChange={(e) => setQuick({ ...quick, qty: e.target.value })}
-                  className="font-mono-num"
-                />
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Harga"
-                  type="number"
-                  min="0"
-                  value={quick.harga}
-                  onChange={(e) => setQuick({ ...quick, harga: e.target.value })}
-                  className="font-mono-num"
-                />
-              </div>
-              <div className="col-span-1">
-                <Button type="submit" size="md" className="w-full" disabled={quickSaving}>
-                  {quickSaving ? '...' : 'Simpan'}
-                </Button>
-              </div>
-            </div>
-          </form>
-        </Card>
-      )}
 
       {tab === 'logs' ? (
         <>

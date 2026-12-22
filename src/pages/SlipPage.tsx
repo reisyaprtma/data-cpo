@@ -57,7 +57,6 @@ export const SlipPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [quickSaving, setQuickSaving] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -82,58 +81,6 @@ export const SlipPage: React.FC = () => {
     catatanPotongan: '',
     pph23Rate: '2',
   });
-
-  const [quick, setQuick] = useState({
-    tglCair: todayISO(),
-    routeId: defaultRoute?.id || '',
-    unitId: '',
-    upahOt: String(defaultRoute?.tarifPerKg || 330),
-    totalUnitNaik: '1',
-    retase: '1',
-    volumeKg: '',
-    potonganSlip: '0',
-    pph23Rate: '2',
-  });
-
-  const quickCalc = useMemo(
-    () =>
-      calcSlipTotals({
-        volumeKg: Number(quick.volumeKg),
-        upahOt: Number(quick.upahOt),
-        potonganSlip: Number(quick.potonganSlip),
-        pph23Rate: Number(quick.pph23Rate),
-      }),
-    [quick.volumeKg, quick.upahOt, quick.potonganSlip, quick.pph23Rate]
-  );
-
-  const handleQuickSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const vol = Number(quick.volumeKg);
-    const upah = Number(quick.upahOt);
-    if (!quick.routeId || Number.isNaN(vol) || vol <= 0 || Number.isNaN(upah) || upah <= 0) {
-      return;
-    }
-    setQuickSaving(true);
-    await saveSlip({
-      kodeTransaksi: makeNextCode(),
-      tglCair: quick.tglCair || todayISO(),
-      routeId: quick.routeId,
-      unitId: quick.unitId || undefined,
-      upahOt: upah,
-      totalUnitNaik: Math.max(1, Number(quick.totalUnitNaik) || 1),
-      retase: Math.max(1, Number(quick.retase) || 1),
-      volumeKg: vol,
-      totalPencairan: quickCalc.totalPencairan,
-      potonganSlip: Math.max(0, Number(quick.potonganSlip) || 0),
-      catatanPotongan: '',
-      pph23Rate: Math.max(0, Number(quick.pph23Rate) || 2),
-      pph23: quickCalc.pph23,
-      totalPembayaran: quickCalc.totalPembayaran,
-      statusApproval: 'Menunggu',
-    });
-    setQuickSaving(false);
-    setQuick((prev) => ({ ...prev, volumeKg: '', potonganSlip: '0' }));
-  };
 
   const openCreate = () => {
     setErrors({});
@@ -379,141 +326,11 @@ export const SlipPage: React.FC = () => {
           {can('crud_slip') && (
             <Button size="sm" onClick={openCreate}>
               <Plus className="w-4 h-4" />
-              Form Lengkap
+              Input Slip Baru
             </Button>
           )}
         </div>
       </div>
-
-      {/* Fast Desktop Inline Quick Entry */}
-      {can('crud_slip') && (
-        <Card className="no-print hidden lg:block">
-          <form onSubmit={handleQuickSubmit} className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[var(--text-primary)]">
-                Input Cepat Baris (Tekan Enter untuk simpan)
-              </span>
-              <span className="font-mono-num text-xs text-[var(--text-secondary)]">
-                Bruto: <strong>{formatRupiah(quickCalc.totalPencairan)}</strong> / PPh 23:{' '}
-                <strong className="text-[var(--warning)]">
-                  -{formatRupiah(quickCalc.pph23)}
-                </strong>{' '}
-                / Bersih:{' '}
-                <strong className="text-[var(--success)]">
-                  {formatRupiah(quickCalc.totalPembayaran)}
-                </strong>
-              </span>
-            </div>
-            <div className="grid grid-cols-12 gap-2 items-end">
-              <div className="col-span-2">
-                <Input
-                  label="Tgl Cair"
-                  type="date"
-                  value={quick.tglCair}
-                  onChange={(e) => setQuick({ ...quick, tglCair: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="col-span-2">
-                <Select
-                  label="Tujuan"
-                  value={quick.routeId}
-                  onChange={(e) => {
-                    const rt = data.routes.find((r) => r.id === e.target.value);
-                    setQuick({
-                      ...quick,
-                      routeId: e.target.value,
-                      upahOt: rt ? String(rt.tarifPerKg) : quick.upahOt,
-                    });
-                  }}
-                  required
-                >
-                  <option value="">Pilih</option>
-                  {data.routes.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.namaTujuan} ({r.lokasi})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="col-span-2">
-                <Select
-                  label="Unit (Opsional)"
-                  value={quick.unitId}
-                  onChange={(e) => setQuick({ ...quick, unitId: e.target.value })}
-                >
-                  <option value="">Gabungan</option>
-                  {data.units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.nopol}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Upah/OT"
-                  type="number"
-                  min="1"
-                  value={quick.upahOt}
-                  onChange={(e) => setQuick({ ...quick, upahOt: e.target.value })}
-                  className="font-mono-num"
-                  required
-                />
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Unit"
-                  type="number"
-                  min="1"
-                  value={quick.totalUnitNaik}
-                  onChange={(e) => setQuick({ ...quick, totalUnitNaik: e.target.value })}
-                  className="font-mono-num"
-                  required
-                />
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Ret"
-                  type="number"
-                  min="1"
-                  value={quick.retase}
-                  onChange={(e) => setQuick({ ...quick, retase: e.target.value })}
-                  className="font-mono-num"
-                  required
-                />
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Vol (kg)"
-                  type="number"
-                  min="1"
-                  value={quick.volumeKg}
-                  onChange={(e) => setQuick({ ...quick, volumeKg: e.target.value })}
-                  placeholder="300"
-                  className="font-mono-num"
-                  required
-                />
-              </div>
-              <div className="col-span-1">
-                <Input
-                  label="Potongan"
-                  type="number"
-                  min="0"
-                  value={quick.potonganSlip}
-                  onChange={(e) => setQuick({ ...quick, potonganSlip: e.target.value })}
-                  className="font-mono-num"
-                />
-              </div>
-              <div className="col-span-1">
-                <Button type="submit" size="md" className="w-full" disabled={quickSaving}>
-                  {quickSaving ? '...' : 'Simpan'}
-                </Button>
-              </div>
-            </div>
-          </form>
-        </Card>
-      )}
 
       {/* Filters */}
       <Card className="no-print">
